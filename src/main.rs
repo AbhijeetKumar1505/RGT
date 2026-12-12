@@ -7,6 +7,7 @@ use std::env;
 use std::io::{self, Write};
 use std::path::Path;
 
+use burn::tensor::Device;
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
@@ -23,15 +24,15 @@ fn main() {
             run_training(opts);
         }
         "test" | "test-prompts" => {
-            let (ckpt_dir, temp, top_k, max_tokens) = parse_chat_args(&args[1..]);
-            run_test_prompts(&ckpt_dir, temp, top_k, max_tokens);
+            let (ckpt_dir, temp, top_k, max_tokens, cpu) = parse_chat_args(&args[1..]);
+            run_test_prompts(&ckpt_dir, temp, top_k, max_tokens, cpu);
         }
         "debug-check" => {
             run_debug_check();
         }
         "chat" => {
-            let (ckpt_dir, temp, top_k, max_tokens) = parse_chat_args(&args[1..]);
-            run_chat_repl(&ckpt_dir, temp, top_k, max_tokens);
+            let (ckpt_dir, temp, top_k, max_tokens, cpu) = parse_chat_args(&args[1..]);
+            run_chat_repl(&ckpt_dir, temp, top_k, max_tokens, cpu);
         }
         "auto" => {
             let opts = TrainOptions::default();
@@ -39,8 +40,8 @@ fn main() {
             if !ckpt_path.exists() {
                 run_training(opts);
             }
-            run_test_prompts("checkpoints", 0.2, 8, 64);
-            run_chat_repl("checkpoints", 0.3, 10, 64);
+            run_test_prompts("checkpoints", 0.2, 8, 64, false);
+            run_chat_repl("checkpoints", 0.3, 10, 64, false);
         }
         "-h" | "--help" | "help" => print_help(),
         other => {
@@ -150,9 +151,18 @@ fn run_debug_check() {
     }
 }
 
-fn run_test_prompts(ckpt_dir: &str, temp: f32, top_k: usize, max_tokens: usize) {
+fn inference_device(cpu: bool) -> Device {
+    if cpu {
+        println!("CPU Device : Burn Flex");
+        return Device::flex();
+    }
     let (device, gpu_desc) = init_gpu_device(false);
     println!("GPU Device : {gpu_desc}");
+    device
+}
+
+fn run_test_prompts(ckpt_dir: &str, temp: f32, top_k: usize, max_tokens: usize, cpu: bool) {
+    let device = inference_device(cpu);
     let (model, tokenizer, cfg) = load_checkpoint(Path::new(ckpt_dir), &device);
     let mut rng = StdRng::seed_from_u64(123);
 
@@ -187,9 +197,8 @@ fn run_test_prompts(ckpt_dir: &str, temp: f32, top_k: usize, max_tokens: usize) 
     }
 }
 
-fn run_chat_repl(ckpt_dir: &str, temp: f32, top_k: usize, max_tokens: usize) {
-    let (device, gpu_desc) = init_gpu_device(false);
-    println!("GPU Device : {gpu_desc}");
+fn run_chat_repl(ckpt_dir: &str, temp: f32, top_k: usize, max_tokens: usize, cpu: bool) {
+    let device = inference_device(cpu);
     let (model, tokenizer, cfg) = load_checkpoint(Path::new(ckpt_dir), &device);
     let mut rng = StdRng::from_entropy();
 
@@ -277,7 +286,12 @@ fn parse_train_args(args: &[String]) -> TrainOptions {
                 opts.lr = args[i + 1].parse().expect("Invalid --lr");
                 i += 2;
             }
-            "--data" if i + 1 < args.len() => {
+            "--data" | "--chat-data" if i + 1 < args.len() => {
+                if opts.data_path.is_some() {
+                    eprintln!("Choose one dataset using --data or --chat-data.");
+                    std::process::exit(1);
+                }
+                opts.chat_only = args[i] == "--chat-data";
                 opts.data_path = Some(args[i + 1].clone());
                 i += 2;
             }
@@ -294,14 +308,19 @@ fn parse_train_args(args: &[String]) -> TrainOptions {
     opts
 }
 
-fn parse_chat_args(args: &[String]) -> (String, f32, usize, usize) {
+fn parse_chat_args(args: &[String]) -> (String, f32, usize, usize, bool) {
     let mut ckpt = "checkpoints".to_string();
     let mut temp = 0.25f32;
     let mut top_k = 8usize;
     let mut max_tokens = 64usize;
+    let mut cpu = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
+            "--cpu" => {
+                cpu = true;
+                i += 1;
+            }
             "--checkpoint" if i + 1 < args.len() => {
                 ckpt = args[i + 1].clone();
                 i += 2;
@@ -324,15 +343,15 @@ fn parse_chat_args(args: &[String]) -> (String, f32, usize, usize) {
             }
         }
     }
-    (ckpt, temp, top_k, max_tokens)
+    (ckpt, temp, top_k, max_tokens, cpu)
 }
 
 fn print_help() {
     println!(
         "RGT - Rust Generative Transformer Chatbot (Burn + WGPU)\n\n\
          USAGE:\n\
-           cargo run --release -- train [--epochs N] [--batch-size N] [--seq-len N] [--lr F] [--data path.txt] [--out dir]\n\
-           cargo run --release -- test [--checkpoint dir] [--temp F] [--top-k N] [--max-tokens N]\n\
-           cargo run --release -- chat [--checkpoint dir] [--temp F] [--top-k N] [--max-tokens N]\n"
+           cargo run --release -- train [--epochs N] [--batch-size N] [--seq-len N] [--vocab-size N] [--lr F] [--data path.txt | --chat-data path.txt] [--out dir]\n\
+           cargo run --release -- test [--checkpoint dir] [--cpu] [--temp F] [--top-k N] [--max-tokens N]\n\
+           cargo run --release -- chat [--checkpoint dir] [--cpu] [--temp F] [--top-k N] [--max-tokens N]\n"
     );
 }

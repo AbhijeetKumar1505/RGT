@@ -7,9 +7,26 @@ RGT is a small chatbot that trains from scratch on a local GPU. It uses Rust, Bu
 - A Rust toolchain with Cargo that can build the Rust 2024 edition project and its locked dependencies
 - A WGPU-compatible GPU and working drivers. The program prints the selected adapter and backend at startup.
 
-## Train and chat
+## Train on short conversations
 
-Run these commands from the project root. The first run builds the release binary and may need to download dependencies.
+[data/chat.txt](data/chat.txt) contains 302 original question-and-answer pairs covering greetings, RGT, Rust, GPUs, and transformer basics. Several phrasings share each of 43 answers. This is a small experiment in learning to answer familiar questions phrased in different ways.
+
+Run these commands from the project root. The first build may need to download dependencies.
+
+```sh
+cargo run --locked --release -- train --chat-data data/chat.txt --vocab-size 1024 --seq-len 32 --batch-size 16 --epochs 40 --out checkpoints/chat-v1
+cargo run --locked --release -- chat --checkpoint checkpoints/chat-v1 --cpu --temp 0
+```
+
+Try `hey`, `who are you`, and `what is rust`. Use lowercase like the training prompts. Type `exit` to quit. This run uses short, independent turns. At this context length, the chat client drops earlier turns before answering the next question.
+
+Training uses WGPU. The optional `--cpu` flag runs `chat` or `test` on Burn Flex, using the same checkpoint. The example uses greedy decoding (`--temp 0`) so you can compare replies across runs.
+
+`--chat-data` uses only the supplied file. It reserves every tenth example for validation before fitting the tokenizer, giving 272 training prompts and 30 validation prompts. The model sees the whole question and learns to predict the reply and its end marker. The tokenizer learns merges within words so repeated sentences remain sequences of tokens. Keep each `prompt => reply` pair on one line and increase `--seq-len` if an example is too long.
+
+## Train on the built-in dialogues
+
+The default commands use `checkpoints/`. Training again in the same directory replaces the saved model.
 
 ```sh
 cargo run --locked --release -- train

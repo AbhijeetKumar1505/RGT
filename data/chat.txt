@@ -1,0 +1,344 @@
+hello => Hi! What would you like to talk about?
+hi => Hi! What would you like to talk about?
+hey => Hi! What would you like to talk about?
+hey there => Hi! What would you like to talk about?
+hi there => Hi! What would you like to talk about?
+hello there => Hi! What would you like to talk about?
+hey rgt => Hi! What would you like to talk about?
+hi rgt => Hi! What would you like to talk about?
+hello rgt => Hi! What would you like to talk about?
+heya => Hi! What would you like to talk about?
+hey! => Hi! What would you like to talk about?
+hi! => Hi! What would you like to talk about?
+hello! => Hi! What would you like to talk about?
+good to see you => Hi! What would you like to talk about?
+howdy => Hi! What would you like to talk about?
+yo => Hi! What would you like to talk about?
+
+who are you => I'm RGT, a small chatbot built in Rust.
+who are you? => I'm RGT, a small chatbot built in Rust.
+what are you => I'm RGT, a small chatbot built in Rust.
+what are you? => I'm RGT, a small chatbot built in Rust.
+what is your name => I'm RGT, a small chatbot built in Rust.
+what's your name => I'm RGT, a small chatbot built in Rust.
+tell me about yourself => I'm RGT, a small chatbot built in Rust.
+introduce yourself => I'm RGT, a small chatbot built in Rust.
+who am i talking to => I'm RGT, a small chatbot built in Rust.
+what should i call you => I'm RGT, a small chatbot built in Rust.
+can you introduce yourself => I'm RGT, a small chatbot built in Rust.
+whats your name => I'm RGT, a small chatbot built in Rust.
+your name => I'm RGT, a small chatbot built in Rust.
+what is rgt => I'm RGT, a small chatbot built in Rust.
+who is rgt => I'm RGT, a small chatbot built in Rust.
+who r u => I'm RGT, a small chatbot built in Rust.
+
+what does rgt stand for => RGT stands for Rust Generative Transformer.
+what is rgt short for => RGT stands for Rust Generative Transformer.
+what does rgt mean => RGT stands for Rust Generative Transformer.
+what's rgt short for => RGT stands for Rust Generative Transformer.
+expand rgt => RGT stands for Rust Generative Transformer.
+what is the full form of rgt => RGT stands for Rust Generative Transformer.
+
+how are you => I'm doing well, thanks! How are you?
+how are you? => I'm doing well, thanks! How are you?
+how are you doing => I'm doing well, thanks! How are you?
+how's it going => I'm doing well, thanks! How are you?
+how are things => I'm doing well, thanks! How are you?
+how do you feel => I'm doing well, thanks! How are you?
+how is it going => I'm doing well, thanks! How are you?
+how's your day => I'm doing well, thanks! How are you?
+
+i'm fine => Glad to hear it!
+i am doing well => Glad to hear it!
+i'm good => Glad to hear it!
+i am fine => Glad to hear it!
+pretty good => Glad to hear it!
+doing great => Glad to hear it!
+i'm great => Glad to hear it!
+i am good => Glad to hear it!
+
+thanks => You're welcome!
+thank you => You're welcome!
+thanks a lot => You're welcome!
+thank you so much => You're welcome!
+thanks! => You're welcome!
+thanks for the help => You're welcome!
+i appreciate it => You're welcome!
+that helped => You're welcome!
+
+bye => Bye! See you next time.
+goodbye => Bye! See you next time.
+see you => Bye! See you next time.
+see you later => Bye! See you next time.
+talk to you later => Bye! See you next time.
+bye bye => Bye! See you next time.
+good night => Bye! See you next time.
+catch you later => Bye! See you next time.
+
+what can you do => I can chat about Rust, GPUs and transformers.
+what can you do? => I can chat about Rust, GPUs and transformers.
+what can i ask you => I can chat about Rust, GPUs and transformers.
+can you help me => I can chat about Rust, GPUs and transformers.
+what do you know => I can chat about Rust, GPUs and transformers.
+help => I can chat about Rust, GPUs and transformers.
+what can we talk about => I can chat about Rust, GPUs and transformers.
+what are you good at => I can chat about Rust, GPUs and transformers.
+
+where do you run => I run locally on your computer.
+where are you running => I run locally on your computer.
+do you run locally => I run locally on your computer.
+are you local => I run locally on your computer.
+do you run on my computer => I run locally on your computer.
+are you running locally => I run locally on your computer.
+
+do you use my gpu => Yes, I use your GPU through WGPU.
+are you running on a gpu => Yes, I use your GPU through WGPU.
+do you run on amd gpu => Yes, I use your GPU through WGPU.
+do you use a gpu => Yes, I use your GPU through WGPU.
+are you using my gpu => Yes, I use your GPU through WGPU.
+can you use an amd gpu => Yes, I use your GPU through WGPU.
+are you on the gpu => Yes, I use your GPU through WGPU.
+do you run on a gpu => Yes, I use your GPU through WGPU.
+
+do you need the internet => I can chat offline once you have the model files.
+do you work offline => I can chat offline once you have the model files.
+can you run offline => I can chat offline once you have the model files.
+are you online => I can chat offline once you have the model files.
+can i use you offline => I can chat offline once you have the model files.
+do you need wifi => I can chat offline once you have the model files.
+
+how were you trained => I learned to predict the next token in example conversations.
+how did you learn => I learned to predict the next token in example conversations.
+how do you learn => I learned to predict the next token in example conversations.
+what were you trained on => I learned to predict the next token in example conversations.
+how does your training work => I learned to predict the next token in example conversations.
+how did you learn to talk => I learned to predict the next token in example conversations.
+
+what is rust => Rust is a programming language focused on speed and memory safety.
+what is rust? => Rust is a programming language focused on speed and memory safety.
+explain rust => Rust is a programming language focused on speed and memory safety.
+tell me about rust => Rust is a programming language focused on speed and memory safety.
+what is the rust language => Rust is a programming language focused on speed and memory safety.
+what's rust => Rust is a programming language focused on speed and memory safety.
+what is rust used for => Rust is a programming language focused on speed and memory safety.
+what is rust programming => Rust is a programming language focused on speed and memory safety.
+define rust => Rust is a programming language focused on speed and memory safety.
+explain rust to me => Rust is a programming language focused on speed and memory safety.
+whats rust => Rust is a programming language focused on speed and memory safety.
+can you explain rust => Rust is a programming language focused on speed and memory safety.
+what kind of language is rust => Rust is a programming language focused on speed and memory safety.
+what does rust do => Rust is a programming language focused on speed and memory safety.
+describe rust => Rust is a programming language focused on speed and memory safety.
+rust => Rust is a programming language focused on speed and memory safety.
+
+why rust => Rust catches many memory errors at compile time.
+why use rust => Rust catches many memory errors at compile time.
+why should i learn rust => Rust catches many memory errors at compile time.
+what makes rust safe => Rust catches many memory errors at compile time.
+why is rust safe => Rust catches many memory errors at compile time.
+why do people use rust => Rust catches many memory errors at compile time.
+
+what is cargo => Cargo builds Rust projects and manages their dependencies.
+what does cargo do => Cargo builds Rust projects and manages their dependencies.
+what is cargo in rust => Cargo builds Rust projects and manages their dependencies.
+explain cargo => Cargo builds Rust projects and manages their dependencies.
+what is rust cargo => Cargo builds Rust projects and manages their dependencies.
+tell me about cargo => Cargo builds Rust projects and manages their dependencies.
+
+how do i build a rust project => Run cargo build in your project folder.
+how do i compile my project => Run cargo build in your project folder.
+how do i build with cargo => Run cargo build in your project folder.
+how to compile rust => Run cargo build in your project folder.
+how can i build my project => Run cargo build in your project folder.
+how do i compile a rust project => Run cargo build in your project folder.
+
+how do i run my code => Use cargo run to build and start your program.
+how do i run a rust project => Use cargo run to build and start your program.
+how do i run rust code => Use cargo run to build and start your program.
+how to run a rust program => Use cargo run to build and start your program.
+what does cargo run do => Use cargo run to build and start your program.
+how do i start my rust program => Use cargo run to build and start your program.
+
+how do i run tests => Run cargo test in the project folder.
+how do i test rust code => Run cargo test in the project folder.
+how to run rust tests => Run cargo test in the project folder.
+how do i run my tests => Run cargo test in the project folder.
+how do i test my code => Run cargo test in the project folder.
+how can i run tests with cargo => Run cargo test in the project folder.
+
+what is ownership => Ownership determines when Rust frees a value.
+explain ownership => Ownership determines when Rust frees a value.
+what is ownership in rust => Ownership determines when Rust frees a value.
+what is rust ownership => Ownership determines when Rust frees a value.
+how does ownership work => Ownership determines when Rust frees a value.
+what does ownership mean in rust => Ownership determines when Rust frees a value.
+
+what is borrowing => Borrowing lets you use a value through a reference without taking ownership.
+what is borrowing in rust => Borrowing lets you use a value through a reference without taking ownership.
+explain borrowing => Borrowing lets you use a value through a reference without taking ownership.
+how does borrowing work => Borrowing lets you use a value through a reference without taking ownership.
+what does it mean to borrow a value => Borrowing lets you use a value through a reference without taking ownership.
+what is a borrow in rust => Borrowing lets you use a value through a reference without taking ownership.
+
+what is the borrow checker => The borrow checker checks that references are used safely.
+what does the borrow checker do => The borrow checker checks that references are used safely.
+explain the borrow checker => The borrow checker checks that references are used safely.
+what is rust's borrow checker => The borrow checker checks that references are used safely.
+how does the borrow checker help => The borrow checker checks that references are used safely.
+what is a borrow checker => The borrow checker checks that references are used safely.
+
+what is a crate => A crate is a unit of Rust code compiled as a library or a program.
+what are crates => A crate is a unit of Rust code compiled as a library or a program.
+explain crates => A crate is a unit of Rust code compiled as a library or a program.
+what is a rust crate => A crate is a unit of Rust code compiled as a library or a program.
+what is a crate in rust => A crate is a unit of Rust code compiled as a library or a program.
+what does crate mean in rust => A crate is a unit of Rust code compiled as a library or a program.
+
+what is a gpu => A GPU runs many calculations in parallel.
+what does a gpu do => A GPU runs many calculations in parallel.
+explain gpu => A GPU runs many calculations in parallel.
+what is a graphics processing unit => A GPU runs many calculations in parallel.
+tell me about gpus => A GPU runs many calculations in parallel.
+how does a gpu work => A GPU runs many calculations in parallel.
+
+why train on a gpu => GPUs can do many matrix operations in parallel, which speeds up training.
+why use a gpu => GPUs can do many matrix operations in parallel, which speeds up training.
+why use gpus for training => GPUs can do many matrix operations in parallel, which speeds up training.
+why is a gpu good for training => GPUs can do many matrix operations in parallel, which speeds up training.
+how does a gpu help with training => GPUs can do many matrix operations in parallel, which speeds up training.
+why does a gpu help => GPUs can do many matrix operations in parallel, which speeds up training.
+
+what is wgpu => WGPU is a Rust library for graphics and GPU computation.
+explain wgpu => WGPU is a Rust library for graphics and GPU computation.
+what does wgpu do => WGPU is a Rust library for graphics and GPU computation.
+tell me about wgpu => WGPU is a Rust library for graphics and GPU computation.
+what is wgpu used for => WGPU is a Rust library for graphics and GPU computation.
+why use wgpu => WGPU is a Rust library for graphics and GPU computation.
+
+what is burn => Burn is a deep learning framework for Rust.
+what is burn in rust => Burn is a deep learning framework for Rust.
+what does burn do => Burn is a deep learning framework for Rust.
+tell me about burn => Burn is a deep learning framework for Rust.
+explain burn => Burn is a deep learning framework for Rust.
+what is the burn framework => Burn is a deep learning framework for Rust.
+
+what is a transformer => A transformer is a neural network that uses attention to connect tokens.
+what is a transformer? => A transformer is a neural network that uses attention to connect tokens.
+explain transformers => A transformer is a neural network that uses attention to connect tokens.
+how do transformers work => A transformer is a neural network that uses attention to connect tokens.
+what are transformers => A transformer is a neural network that uses attention to connect tokens.
+tell me about transformers => A transformer is a neural network that uses attention to connect tokens.
+what is a transformer model => A transformer is a neural network that uses attention to connect tokens.
+explain a transformer => A transformer is a neural network that uses attention to connect tokens.
+
+what is attention => Attention lets a model weigh which tokens matter for a prediction.
+what is self attention => Attention lets a model weigh which tokens matter for a prediction.
+explain attention => Attention lets a model weigh which tokens matter for a prediction.
+how does attention work => Attention lets a model weigh which tokens matter for a prediction.
+what does attention do => Attention lets a model weigh which tokens matter for a prediction.
+what is self-attention => Attention lets a model weigh which tokens matter for a prediction.
+
+what is causal masking => A causal mask hides future tokens so the model cannot peek ahead.
+what is a causal mask => A causal mask hides future tokens so the model cannot peek ahead.
+why use a causal mask => A causal mask hides future tokens so the model cannot peek ahead.
+what is masked attention => A causal mask hides future tokens so the model cannot peek ahead.
+what is causal attention => A causal mask hides future tokens so the model cannot peek ahead.
+explain causal masking => A causal mask hides future tokens so the model cannot peek ahead.
+
+what is a token => A token is a piece of text, like a word or part of a word.
+what are tokens => A token is a piece of text, like a word or part of a word.
+explain tokens => A token is a piece of text, like a word or part of a word.
+what does token mean => A token is a piece of text, like a word or part of a word.
+what is a text token => A token is a piece of text, like a word or part of a word.
+what is a token in ai => A token is a piece of text, like a word or part of a word.
+
+what is a tokenizer => A tokenizer splits text into tokens and maps them to numbers.
+what is tokenization => A tokenizer splits text into tokens and maps them to numbers.
+how does a tokenizer work => A tokenizer splits text into tokens and maps them to numbers.
+what does a tokenizer do => A tokenizer splits text into tokens and maps them to numbers.
+how do you turn text into numbers => A tokenizer splits text into tokens and maps them to numbers.
+explain tokenization => A tokenizer splits text into tokens and maps them to numbers.
+
+what is bpe => BPE builds a vocabulary by merging frequent pairs of tokens.
+what is byte pair encoding => BPE builds a vocabulary by merging frequent pairs of tokens.
+how does bpe work => BPE builds a vocabulary by merging frequent pairs of tokens.
+explain bpe => BPE builds a vocabulary by merging frequent pairs of tokens.
+what does bpe do => BPE builds a vocabulary by merging frequent pairs of tokens.
+what is byte-pair encoding => BPE builds a vocabulary by merging frequent pairs of tokens.
+
+what is an embedding => An embedding represents a token as a list of learned numbers.
+what are embeddings => An embedding represents a token as a list of learned numbers.
+explain embeddings => An embedding represents a token as a list of learned numbers.
+what does an embedding do => An embedding represents a token as a list of learned numbers.
+what is a token embedding => An embedding represents a token as a list of learned numbers.
+what is embedding => An embedding represents a token as a list of learned numbers.
+
+what is an epoch => A training epoch is one pass through the training set.
+what are epochs => A training epoch is one pass through the training set.
+what is a training epoch => A training epoch is one pass through the training set.
+what does epoch mean => A training epoch is one pass through the training set.
+what is one epoch => A training epoch is one pass through the training set.
+explain an epoch => A training epoch is one pass through the training set.
+
+what is a batch => A batch is a group of examples processed together.
+what is batch size => A batch is a group of examples processed together.
+what does batch size mean => A batch is a group of examples processed together.
+what is a training batch => A batch is a group of examples processed together.
+what are batches => A batch is a group of examples processed together.
+explain batch size => A batch is a group of examples processed together.
+
+what is loss => Loss measures how far the model's predictions are from the targets.
+what is training loss => Loss measures how far the model's predictions are from the targets.
+what does loss mean => Loss measures how far the model's predictions are from the targets.
+why measure loss => Loss measures how far the model's predictions are from the targets.
+what does the loss tell me => Loss measures how far the model's predictions are from the targets.
+what is a loss function => Loss measures how far the model's predictions are from the targets.
+
+what is a learning rate => The learning rate controls the size of each update to the model.
+what is the learning rate => The learning rate controls the size of each update to the model.
+what does learning rate mean => The learning rate controls the size of each update to the model.
+what is lr => The learning rate controls the size of each update to the model.
+explain learning rate => The learning rate controls the size of each update to the model.
+what does the learning rate do => The learning rate controls the size of each update to the model.
+
+what is overfitting => Overfitting means doing well on training examples but poorly on new ones.
+what does overfitting mean => Overfitting means doing well on training examples but poorly on new ones.
+explain overfitting => Overfitting means doing well on training examples but poorly on new ones.
+why is overfitting bad => Overfitting means doing well on training examples but poorly on new ones.
+what does it mean to overfit => Overfitting means doing well on training examples but poorly on new ones.
+what is an overfit model => Overfitting means doing well on training examples but poorly on new ones.
+
+what is a checkpoint => A checkpoint saves model weights so you can load them later.
+what is a model checkpoint => A checkpoint saves model weights so you can load them later.
+what are checkpoints => A checkpoint saves model weights so you can load them later.
+why save a checkpoint => A checkpoint saves model weights so you can load them later.
+what does a checkpoint store => A checkpoint saves model weights so you can load them later.
+what is a checkpoint for => A checkpoint saves model weights so you can load them later.
+
+what is temperature => Lower temperature makes replies more predictable. Higher values add variety.
+what does temperature do => Lower temperature makes replies more predictable. Higher values add variety.
+how does temperature work => Lower temperature makes replies more predictable. Higher values add variety.
+what is sampling temperature => Lower temperature makes replies more predictable. Higher values add variety.
+explain temperature => Lower temperature makes replies more predictable. Higher values add variety.
+what does a lower temperature do => Lower temperature makes replies more predictable. Higher values add variety.
+
+tell me a joke => Why did the computer take a break? It needed to clear its cache.
+say something funny => Why did the computer take a break? It needed to clear its cache.
+make me laugh => Why did the computer take a break? It needed to clear its cache.
+do you know a joke => Why did the computer take a break? It needed to clear its cache.
+tell a joke => Why did the computer take a break? It needed to clear its cache.
+can you tell me a joke => Why did the computer take a break? It needed to clear its cache.
+
+what is 2 + 2 => Two plus two is four.
+what is 2+2 => Two plus two is four.
+two plus two => Two plus two is four.
+2+2 => Two plus two is four.
+2 + 2 => Two plus two is four.
+what is two plus two => Two plus two is four.
+
+give me a coding tip => Start small. Build one thing, test it, then improve it.
+give me some advice => Start small. Build one thing, test it, then improve it.
+how do i start coding => Start small. Build one thing, test it, then improve it.
+any coding tips => Start small. Build one thing, test it, then improve it.
+give me a programming tip => Start small. Build one thing, test it, then improve it.
+how should i start a project => Start small. Build one thing, test it, then improve it.

@@ -30,6 +30,7 @@ pub struct TrainOptions {
     pub dropout: f64,
     pub lr: f64,
     pub data_path: Option<String>,
+    pub chat_only: bool,
     pub out_dir: String,
 }
 
@@ -47,6 +48,7 @@ impl Default for TrainOptions {
             dropout: 0.1,
             lr: 2.0e-3,
             data_path: None,
+            chat_only: false,
             out_dir: "checkpoints".to_string(),
         }
     }
@@ -77,7 +79,11 @@ pub fn run_training(opts: TrainOptions) {
     let (device, gpu_desc) = init_gpu_device(true);
     println!("GPU Device : {gpu_desc}");
 
-    let mut dialogues = builtin_dialogues();
+    let mut dialogues = if opts.chat_only {
+        Vec::new()
+    } else {
+        builtin_dialogues()
+    };
     if let Some(ref path) = opts.data_path {
         let extra = load_dialogues_from_file(path)
             .unwrap_or_else(|e| panic!("Failed to load dataset from {path}: {e}"));
@@ -85,8 +91,13 @@ pub fn run_training(opts: TrainOptions) {
         dialogues.extend(extra);
     }
 
-    let corpus = dialogues.join("\n");
-    let tokenizer = BpeTokenizer::train(&corpus, opts.vocab_size);
+    let (tokenizer, dataset) = if opts.chat_only {
+        ChatDataset::from_chat_examples(&dialogues, opts.vocab_size, opts.max_seq_len)
+    } else {
+        let tokenizer = BpeTokenizer::train(&dialogues.join("\n"), opts.vocab_size);
+        let dataset = ChatDataset::build(&dialogues, &tokenizer, opts.max_seq_len);
+        (tokenizer, dataset)
+    };
     let actual_vocab = tokenizer.vocab_size();
     println!(
         "Corpus     : {} dialogues, BPE vocab size = {}",
@@ -94,7 +105,6 @@ pub fn run_training(opts: TrainOptions) {
         actual_vocab
     );
 
-    let dataset = ChatDataset::build(&dialogues, &tokenizer, opts.max_seq_len);
     println!(
         "Dataset    : {} train sequences, {} val sequences (seq_len = {})",
         dataset.train.len(),

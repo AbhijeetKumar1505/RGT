@@ -2,7 +2,7 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use crate::tokenizer::{BOT_TOKEN, BpeTokenizer, EOS_TOKEN, PAD_ID, USER_TOKEN};
+use crate::tokenizer::{BOT_ID, BOT_TOKEN, BpeTokenizer, EOS_TOKEN, PAD_ID, USER_TOKEN};
 
 /// A single conversational training/validation example formatted as `<|user|>\n...\n<|bot|>\n...<|eos|>`.
 pub fn format_turn(user: &str, bot: &str) -> String {
@@ -189,6 +189,63 @@ pub struct ChatDataset {
 }
 
 impl ChatDataset {
+    /// Fit the tokenizer on training prompts and replies only. Newlines prevent
+    /// BPE from merging a frequently repeated sentence into a single token.
+    pub fn from_chat_examples(
+        dialogues: &[String],
+        vocab_size: usize,
+        max_seq_len: usize,
+    ) -> (BpeTokenizer, Self) {
+        assert!(
+            dialogues.len() >= 2,
+            "--chat-data needs at least two dialogues"
+        );
+        let is_validation = |i: usize| {
+            if dialogues.len() < 10 {
+                i + 1 == dialogues.len()
+            } else {
+                i % 10 == 9
+            }
+        };
+        let words: Vec<_> = dialogues
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !is_validation(*i))
+            .flat_map(|(_, dialogue)| dialogue.split_inclusive(char::is_whitespace))
+            .collect();
+        let tokenizer = BpeTokenizer::train(&words.join("\n"), vocab_size);
+        let mut train = Vec::new();
+        let mut val = Vec::new();
+        for (i, dialogue) in dialogues.iter().enumerate() {
+            let ids = tokenizer.encode(dialogue);
+            let bot = ids
+                .iter()
+                .position(|&id| id == BOT_ID)
+                .expect("missing bot marker");
+            let len = ids.len() - 1;
+            assert!(
+                len <= max_seq_len,
+                "Dialogue {} needs --seq-len of at least {len} to keep its complete reply",
+                i + 1
+            );
+            let mut x = vec![PAD_ID as i32; max_seq_len];
+            let mut y = vec![PAD_ID as i32; max_seq_len];
+            for j in 0..len {
+                x[j] = ids[j] as i32;
+                // The prompt is context. Score the reply, including its end marker.
+                if j > bot {
+                    y[j] = ids[j + 1] as i32;
+                }
+            }
+            if is_validation(i) {
+                val.push((x, y));
+            } else {
+                train.push((x, y));
+            }
+        }
+        (tokenizer, Self { train, val })
+    }
+
     pub fn build(dialogues: &[String], tokenizer: &BpeTokenizer, max_seq_len: usize) -> Self {
         let mut pairs = Vec::with_capacity(dialogues.len());
 
@@ -236,6 +293,36 @@ impl ChatDataset {
 mod tests {
     use super::*;
     use crate::tokenizer::EOS_ID;
+
+    #[test]
+    fn chat_examples_score_replies_and_keep_validation_out_of_bpe() {
+        let dialogues = [format_turn("hi", "Hello!"), format_turn("zzzzzz", "Hello!")];
+        let (tokenizer, dataset) = ChatDataset::from_chat_examples(&dialogues, 512, 32);
+        assert_eq!(dataset.train.len(), 1);
+        assert_eq!(dataset.val.len(), 1);
+        assert_eq!(tokenizer.encode("zzzzzz").len(), 6);
+
+        let (x, y) = &dataset.train[0];
+        let prefix = tokenizer.encode("<|user|>\nhi\n<|bot|>\n");
+        let start = prefix.len() - 1;
+        assert!(y[..start].iter().all(|&id| id == PAD_ID as i32));
+        assert_eq!(x[start], *prefix.last().unwrap() as i32);
+        let targets: Vec<_> = y
+            .iter()
+            .map(|&id| id as u32)
+            .filter(|&id| id != PAD_ID)
+            .collect();
+        assert_eq!(tokenizer.decode(&targets, true), "Hello!<|eos|>");
+    }
+
+    #[test]
+    fn chat_corpus_fits_the_documented_context() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/chat.txt");
+        let dialogues = load_dialogues_from_file(path).unwrap();
+        let (_, dataset) = ChatDataset::from_chat_examples(&dialogues, 1024, 32);
+        assert_eq!(dataset.train.len() + dataset.val.len(), dialogues.len());
+        assert!(!dataset.val.is_empty());
+    }
 
     #[test]
     fn dataset_shapes_and_shift() {
