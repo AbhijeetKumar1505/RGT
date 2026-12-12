@@ -1,0 +1,11 @@
+[package]
+name = "rgt-chatbot"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+burn = { version = "0.22", features = ["wgpu", "autodiff", "fusion"] }
+rand = "0.8"
+
+[profile.release]
+opt-level = 3
