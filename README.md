@@ -2,6 +2,8 @@
 
 RGT is a small chatbot that trains from scratch on a local GPU. It uses Rust, Burn, and WGPU to learn next-token prediction from a built-in set of conversations. After training, you can generate replies from the terminal with the saved model.
 
+See the [milestone plan](docs/MILESTONES.md) for the next experiments and their success criteria. The [research guide](docs/RESEARCH.md) explains how the model works, how to reproduce the CPU and GPU scores, and how to prepare a TinyStories pilot.
+
 ## Requirements
 
 - A Rust toolchain with Cargo that can build the Rust 2024 edition project and its locked dependencies
