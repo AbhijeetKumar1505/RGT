@@ -4,7 +4,11 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-burn = { version = "0.22", features = ["wgpu", "autodiff", "fusion", "flex"] }
+# Burn's defaults enable GPU autotuning. Its bandwidth probe can request two
+# 1 GiB buffers on the first forward pass, even for a one-token reply.
+burn = { version = "0.22", default-features = false, features = [
+    "std", "optim", "wgpu", "fusion", "flex", "simd", "rayon",
+] }
 rand = "0.8"
 
 [profile.release]

@@ -67,9 +67,37 @@ $misses = @(for ($i = 0; $i -lt $expected.Count; $i++) {
 $misses
 ```
 
-Remove `--cpu` for the WGPU comparison. Keep the same prompt order, token cap, tokenizer and weights. The script trims surrounding whitespace and compares case and punctuation exactly. It relies on this checkpoint's short context. The chat client reserves 24 of 32 positions for generation, so previous turns fall out of the prompt. Insert `/reset` between questions when evaluating a longer-context model.
+The [replay script](../scripts/check-inference.ps1) defaults to one CPU run, checks the weights hash and writes `target/chat-v1-replay.csv`. It trims surrounding whitespace and compares case and punctuation exactly. It relies on this checkpoint's short context. The chat client reserves 24 of 32 positions for generation, so previous turns fall out of the prompt. Insert `/reset` between questions when evaluating a longer-context model.
+
+**M1 experiment, 14 December 2026.** On the RX 6500M with Vulkan, input IDs and embeddings matched. The first observed discrepancies were in the attention key and value projections. For `who are you`, limiting WGPU to one task per submission reduced the maximum absolute logit difference from about 13.58 to 0.0000095. In one preliminary run with this setting, GPU and CPU generated identical text for all 30 prompts. Each matched 24 references. The [device setup](../src/train.rs) now uses `tasks_max(1)`. This addresses prediction differences in that experiment. Its effect on training throughput and system stability is unknown.
+
+**GPU verification is paused.** Unexpected shutdowns occurred around GPU diagnostics on the development laptop. Keep that machine on CPU until the power issue is investigated. The CLI requires `--gpu` to use WGPU. On a stable system, the replay script's `-IncludeGpu -Runs 3` options select the full M1 comparison. Removing `--cpu` alone keeps inference on CPU.
 
 The six CPU misses were `what are you?`, `what is rgt`, `where are you running`, `how do i run a rust project`, `how can i run tests with cargo` and `what does an embedding do`. For example, the model suggested building a project when asked how to run one. A grammatical response can still fail the task.
+
+## First-token memory use
+
+On 14 December 2026, two one-token GPU chats with the frozen `chat-v1` checkpoint stopped at process memory cutoffs before returning a token. With `CUBECL_AUTOTUNE_LEVEL=minimal`, the last sample was 2,268,405,760 private bytes (2.11 GiB). This measures the Windows process. It does not tell us how much VRAM the model used. For scale, 762,624 FP32 parameters occupy about 2.91 MiB before runtime overhead.
+
+The locked source shows one way a small input can trigger a large allocation.
+
+1. Burn 0.22.1 defaults enable `autotune` in `burn-wgpu`, `burn-cubecl` and `burn-cubecl-fusion`. On a tuning cache miss, operations such as matrix multiplication can benchmark kernels to select an implementation. The `minimal` level still permits bandwidth measurements. See `burn-backend/src/cubecl/autotune.rs` and `burn-cubecl/src/kernel/matmul/tune/bounds.rs`.
+2. In CubeCL 0.11.4, `cubecl-std/src/throughput/runners/memory_probe.rs` sizes each buffer for two windows. Each window is capped at the smaller of 512 MiB and half the device's maximum page size. A tiny input can use just a small part of each window.
+3. The copy benchmark in `memory_direct.rs` reserves separate input and output buffers. When the device limits allow it, this gives `2 buffers × 2 windows × 512 MiB = 2 GiB`. These are temporary benchmark allocations. The size is consistent with the spike, but the sample alone cannot attribute it to this particular benchmark or establish a cause for any shutdown.
+
+[Cargo.toml](../Cargo.toml) selects Burn features explicitly and omits autotuning for inference and training. This trades runtime kernel selection for more predictable startup. It places no hard limit on other allocations. The single-task WGPU submission setting addresses the separate prediction discrepancy.
+
+Run `.\scripts\check-inference.ps1 -FeaturesOnly` from the project root with the locked dependencies cached. It checks Cargo's resolved features without building the model or opening a GPU device. The GPU replay option also performs this check and rebuilds before replay so an old executable cannot silently reuse the former configuration. Hardware validation remains pending.
+
+The check passed for the revised build and rejected a control manifest with `burn/autotune` enabled. A scan of the old Windows release executable found the kernel names `memory_direct_throughput`, `memory_read_throughput`, `memory_write_throughput` and `compute_direct_throughput`. The rebuilt executable contained none of those names. The CPU replay reproduced all 30 previous replies, including the same six misses. These checks verify the build configuration and CPU behavior. Peak GPU memory and first-token latency remain unmeasured for this build.
+
+### Windows software Vulkan check
+
+The [one-token monitor](../scripts/check-software-vulkan.py) runs the release executable with `chat --software-vulkan`. This requests a CPU device and Vulkan explicitly. The monitor selects Chrome's SwiftShader driver for the child process and checks the adapter banner before submitting `who are you`. This runs Burn's WGPU path on a CPU. It cannot measure Radeon VRAM, power draw or hardware stability.
+
+With 64-bit Python on Windows, the frozen checkpoint, a current release build and Chrome installed under Program Files, run `python -I scripts/check-software-vulkan.py` without elevation. The monitor limits each process to 320 MiB of committed memory and two logical processors. It requires at least 1,344 MiB of available RAM and 2,048 MiB of commit headroom to start. It stops after 120 seconds or if available RAM drops below 1,024 MiB or commit headroom below 1,536 MiB. These limits apply only to the monitored check.
+
+On 14 December 2026 the SwiftShader run reached a peak process commit of 176.3 MiB and timed out before returning the first token. A pass requires the expected token `I'm` and a clean exit. This result is inconclusive. Keep physical GPU verification paused.
 
 ## Follow one example through the model
 
@@ -113,7 +141,7 @@ mean loss  = sum of negative log probabilities / N
 perplexity = exp(mean loss)
 ```
 
-For example, two batches with 2 and 8 scored tokens and mean losses of 1 and 3 give a token-weighted loss of `(2 × 1 + 8 × 3) / 10 = 2.6`. Averaging the two batch means gives 2.0. The current `eval_loss` averages batch means, which gives short batches disproportionate influence. This is the regression case for M1.
+For example, two batches with 2 and 8 scored tokens and mean losses of 1 and 3 give a token-weighted loss of `(2 × 1 + 8 × 3) / 10 = 2.6`. Averaging the two batch means gives 2.0. The updated [evaluation code](../src/train.rs) weights each batch by its scored token count and tests this case.
 
 Keep the tokenizer, split, context policy and target mask fixed when comparing perplexity. If tokenizers change, report negative log-likelihood per byte on the same scored text, with a consistent policy for special tokens. Count each target once when evaluation windows overlap. [Perplexity of fixed-length models](https://huggingface.co/docs/transformers/perplexity)
 

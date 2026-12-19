@@ -1,13 +1,15 @@
 mod data;
+mod debug;
 mod model;
 mod tokenizer;
 mod train;
 
 use std::env;
+use std::fs::File;
 use std::io::{self, Write};
 use std::path::Path;
 
-use burn::tensor::Device;
+use burn::tensor::{Device, DeviceKind, wgpu::WgpuBackend};
 use rand::SeedableRng;
 use rand::rngs::StdRng;
 
@@ -15,33 +17,80 @@ use crate::tokenizer::{BOT_TOKEN, EOS_ID, EOS_TOKEN, PAD_ID, USER_TOKEN};
 use crate::train::{TrainOptions, init_gpu_device, load_checkpoint, run_training};
 
 fn main() {
-    let args: Vec<String> = env::args().skip(1).collect();
-    let cmd = args.first().map(|s| s.as_str()).unwrap_or("auto");
+    let mut cli = env::args().skip(1);
+    let cmd = cli.next().unwrap_or_else(|| "auto".to_owned());
+    let mut args: Vec<_> = cli.collect();
+    let gpu = args.iter().any(|arg| arg == "--gpu");
+    let software = args.iter().any(|arg| arg == "--software-vulkan");
+    if software && (cmd != "chat" || gpu || args.iter().any(|arg| arg == "--cpu")) {
+        eprintln!("Use --software-vulkan only with chat and no other device flag.");
+        std::process::exit(1);
+    }
+    if gpu && args.iter().any(|arg| arg == "--cpu") {
+        eprintln!("Choose either --cpu or --gpu.");
+        std::process::exit(1);
+    }
+    args.retain(|arg| !matches!(arg.as_str(), "--gpu" | "--cpu" | "--software-vulkan"));
+    // Hold the OS lock for the full command. The OS releases it even after a crash.
+    let _gpu_lock = gpu.then(|| {
+        let path = env::temp_dir().join("rgt-chatbot-gpu.lock");
+        let file = File::options().read(true).write(true).create(true).truncate(false)
+            .open(path).expect("Cannot open the RGT GPU lock");
+        if let Err(err) = file.try_lock() {
+            eprintln!("Cannot reserve the GPU for RGT. Check for another RGT job. {err}");
+            std::process::exit(1);
+        }
+        file
+    });
 
-    match cmd {
+    match cmd.as_str() {
         "train" => {
-            let opts = parse_train_args(&args[1..]);
+            if !gpu {
+                eprintln!("Training requires explicit GPU selection. No training started.");
+                std::process::exit(1);
+            }
+            let opts = parse_train_args(&args);
             run_training(opts);
         }
         "test" | "test-prompts" => {
-            let (ckpt_dir, temp, top_k, max_tokens, cpu) = parse_chat_args(&args[1..]);
-            run_test_prompts(&ckpt_dir, temp, top_k, max_tokens, cpu);
+            let (ckpt_dir, temp, top_k, max_tokens) = parse_chat_args(&args);
+            run_test_prompts(&ckpt_dir, temp, top_k, max_tokens, !gpu);
         }
         "debug-check" => {
-            run_debug_check();
+            if let Err(message) = debug::run(&args, gpu) {
+                eprintln!("{message}");
+                std::process::exit(1);
+            }
         }
         "chat" => {
-            let (ckpt_dir, temp, top_k, max_tokens, cpu) = parse_chat_args(&args[1..]);
-            run_chat_repl(&ckpt_dir, temp, top_k, max_tokens, cpu);
+            let (ckpt_dir, temp, top_k, max_tokens) = parse_chat_args(&args);
+            let device = if software {
+                // Never fall back to a physical adapter or another graphics API.
+                let (device, setup) = Device::wgpu_options()
+                    .device_kind(DeviceKind::Cpu)
+                    .graphics_api(WgpuBackend::Vulkan)
+                    .tasks_max(1)
+                    .init_with_setup()
+                    .expect("No usable CPU Vulkan adapter");
+                let info = setup.adapter.get_info();
+                println!("Software device: {} ({:?}, {:?})", info.name, info.device_type, info.backend);
+                device
+            } else {
+                inference_device(!gpu)
+            };
+            run_chat_repl(&ckpt_dir, temp, top_k, max_tokens, device);
         }
         "auto" => {
-            let opts = TrainOptions::default();
-            let ckpt_path = Path::new(&opts.out_dir).join("model.mpk");
-            if !ckpt_path.exists() {
-                run_training(opts);
+            let directory = if Path::new("checkpoints/chat-v1/model.mpk").is_file() {
+                "checkpoints/chat-v1"
+            } else {
+                "checkpoints"
+            };
+            if !Path::new(directory).join("model.mpk").is_file() {
+                print_help();
+                return;
             }
-            run_test_prompts("checkpoints", 0.2, 8, 64, false);
-            run_chat_repl("checkpoints", 0.3, 10, 64, false);
+            run_chat_repl(directory, 0.0, 8, 64, inference_device(!gpu));
         }
         "-h" | "--help" | "help" => print_help(),
         other => {
@@ -49,105 +98,6 @@ fn main() {
             print_help();
             std::process::exit(1);
         }
-    }
-}
-
-fn run_debug_check() {
-    use burn::module::Module;
-    use burn::nn::loss::CrossEntropyLossConfig;
-    use burn::store::ModuleRecord;
-    use burn::tensor::{Int, Shape, Tensor, TensorData};
-    use crate::data::{ChatDataset, builtin_dialogues};
-
-    let (device, gpu_desc) = init_gpu_device(false);
-    println!("GPU Device: {gpu_desc}");
-    let (model, tokenizer, cfg) = load_checkpoint(Path::new("checkpoints"), &device);
-    let model = model.valid();
-
-    // 1. Causality check: changing tokens at index >= 5 must NOT change logits at index 4!
-    let mut seq_a = vec![PAD_ID as i32; cfg.max_seq_len];
-    let mut seq_b = vec![PAD_ID as i32; cfg.max_seq_len];
-    for i in 0..5 {
-        seq_a[i] = (i + 10) as i32;
-        seq_b[i] = (i + 10) as i32;
-    }
-    seq_a[5] = 20;
-    seq_b[5] = 99;
-    seq_b[6] = 100;
-
-    let ta = Tensor::<2, Int>::from_data(TensorData::new(seq_a, Shape::new([1, cfg.max_seq_len])), &device);
-    let tb = Tensor::<2, Int>::from_data(TensorData::new(seq_b, Shape::new([1, cfg.max_seq_len])), &device);
-    let la = model.forward(ta).slice([0..1, 4..5, 0..cfg.vocab_size]).into_data().try_to_vec::<f32>().unwrap();
-    let lb = model.forward(tb).slice([0..1, 4..5, 0..cfg.vocab_size]).into_data().try_to_vec::<f32>().unwrap();
-    let causal_diff = la.iter().zip(&lb).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
-    println!("1) Causality max_diff at pos 4 (should be 0): {causal_diff}");
-
-    // 2. Save/Load round-trip check
-    let rec = model.clone().into_record().into_bytes().unwrap();
-    let model2 = cfg.init(&device).try_load_record(ModuleRecord::from_bytes(rec).unwrap()).unwrap().valid();
-    let seq_test: Vec<i32> = (0..cfg.max_seq_len).map(|i| (i % 50 + 5) as i32).collect();
-    let tt = Tensor::<2, Int>::from_data(TensorData::new(seq_test, Shape::new([1, cfg.max_seq_len])), &device);
-    let l1 = model.forward(tt.clone()).into_data().try_to_vec::<f32>().unwrap();
-    let l2 = model2.forward(tt).into_data().try_to_vec::<f32>().unwrap();
-    let save_diff = l1.iter().zip(&l2).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
-    println!("2) Save/Load max_diff (should be 0): {save_diff}");
-
-    // 3. Eval loss of loaded checkpoint on training dataset!
-    let dialogues = builtin_dialogues();
-    let ds = ChatDataset::build(&dialogues, &tokenizer, cfg.max_seq_len);
-    let loss_fn = CrossEntropyLossConfig::new()
-        .with_pad_tokens(Some(vec![PAD_ID as usize]))
-        .init(&device);
-    let mut xs = Vec::new();
-    let mut ys = Vec::new();
-    for (x, y) in &ds.train {
-        xs.extend_from_slice(x);
-        ys.extend_from_slice(y);
-    }
-    let b = ds.train.len();
-    for run in 1..=3 {
-        let tx = Tensor::<2, Int>::from_data(TensorData::new(xs.clone(), Shape::new([b, cfg.max_seq_len])), &device);
-        let ty = Tensor::<2, Int>::from_data(TensorData::new(ys.clone(), Shape::new([b, cfg.max_seq_len])), &device);
-        let logits = model.forward(tx);
-        let loss = loss_fn.forward(logits.reshape([b * cfg.max_seq_len, cfg.vocab_size]), ty.reshape([b * cfg.max_seq_len]));
-        let loss_val = loss.into_data().try_to_vec::<f32>().unwrap()[0];
-        println!("3.{run}) Loaded checkpoint train_set eval loss (b={b}): {loss_val:.4}");
-    }
-
-    // 3b. Eval with batch_size = 24 and batch_size = 1
-    let mut sum24 = 0.0f32;
-    let mut cnt24 = 0usize;
-    for chunk in ds.train.chunks(24) {
-        let mut xs24 = Vec::new();
-        let mut ys24 = Vec::new();
-        for (x, y) in chunk {
-            xs24.extend_from_slice(x);
-            ys24.extend_from_slice(y);
-        }
-        let cb = chunk.len();
-        let tx24 = Tensor::<2, Int>::from_data(TensorData::new(xs24, Shape::new([cb, cfg.max_seq_len])), &device);
-        let ty24 = Tensor::<2, Int>::from_data(TensorData::new(ys24, Shape::new([cb, cfg.max_seq_len])), &device);
-        let logits24 = model.forward(tx24);
-        let loss24 = loss_fn.forward(logits24.reshape([cb * cfg.max_seq_len, cfg.vocab_size]), ty24.reshape([cb * cfg.max_seq_len]));
-        sum24 += loss24.into_data().try_to_vec::<f32>().unwrap()[0];
-        cnt24 += 1;
-    }
-    println!("3b) Loaded checkpoint train_set eval loss (b=24): {:.4}", sum24 / cnt24 as f32);
-
-    // 4. Inspect token IDs and top-1 predicted next token on "who are you"
-    let prompt = format!("{USER_TOKEN}\nwho are you\n{BOT_TOKEN}\n");
-    let pids = tokenizer.encode(&prompt);
-    println!("4) Prompt IDs ({}): {:?}", pids.len(), pids);
-    let mut buf = vec![PAD_ID as i32; cfg.max_seq_len];
-    for (i, &id) in pids.iter().enumerate() {
-        buf[i] = id as i32;
-    }
-    let tp = Tensor::<2, Int>::from_data(TensorData::new(buf, Shape::new([1, cfg.max_seq_len])), &device);
-    let lp = model.forward(tp).slice([0..1, (pids.len() - 1)..pids.len(), 0..cfg.vocab_size]).into_data().try_to_vec::<f32>().unwrap();
-    let mut ranked: Vec<(usize, f32)> = lp.into_iter().enumerate().collect();
-    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
-    for (tok, score) in ranked.iter().take(5) {
-        println!("   top tok {tok} ({:?}) logit={score:.3}", tokenizer.decode(&[*tok as u32], true));
     }
 }
 
@@ -197,8 +147,7 @@ fn run_test_prompts(ckpt_dir: &str, temp: f32, top_k: usize, max_tokens: usize, 
     }
 }
 
-fn run_chat_repl(ckpt_dir: &str, temp: f32, top_k: usize, max_tokens: usize, cpu: bool) {
-    let device = inference_device(cpu);
+fn run_chat_repl(ckpt_dir: &str, temp: f32, top_k: usize, max_tokens: usize, device: Device) {
     let (model, tokenizer, cfg) = load_checkpoint(Path::new(ckpt_dir), &device);
     let mut rng = StdRng::from_entropy();
 
@@ -308,19 +257,14 @@ fn parse_train_args(args: &[String]) -> TrainOptions {
     opts
 }
 
-fn parse_chat_args(args: &[String]) -> (String, f32, usize, usize, bool) {
+fn parse_chat_args(args: &[String]) -> (String, f32, usize, usize) {
     let mut ckpt = "checkpoints".to_string();
     let mut temp = 0.25f32;
     let mut top_k = 8usize;
     let mut max_tokens = 64usize;
-    let mut cpu = false;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--cpu" => {
-                cpu = true;
-                i += 1;
-            }
             "--checkpoint" if i + 1 < args.len() => {
                 ckpt = args[i + 1].clone();
                 i += 2;
@@ -343,15 +287,17 @@ fn parse_chat_args(args: &[String]) -> (String, f32, usize, usize, bool) {
             }
         }
     }
-    (ckpt, temp, top_k, max_tokens, cpu)
+    (ckpt, temp, top_k, max_tokens)
 }
 
 fn print_help() {
     println!(
         "RGT - Rust Generative Transformer Chatbot (Burn + WGPU)\n\n\
          USAGE:\n\
-           cargo run --release -- train [--epochs N] [--batch-size N] [--seq-len N] [--vocab-size N] [--lr F] [--data path.txt | --chat-data path.txt] [--out dir]\n\
-           cargo run --release -- test [--checkpoint dir] [--cpu] [--temp F] [--top-k N] [--max-tokens N]\n\
-           cargo run --release -- chat [--checkpoint dir] [--cpu] [--temp F] [--top-k N] [--max-tokens N]\n"
+           CPU is the default. GPU work requires --gpu.\n\
+           cargo run --release -- train --gpu [--epochs N] [--batch-size N] [--seq-len N] [--vocab-size N] [--lr F] [--data path.txt | --chat-data path.txt] [--out dir]\n\
+           cargo run --release -- test [--checkpoint dir] [--cpu | --gpu] [--temp F] [--top-k N] [--max-tokens N]\n\
+           cargo run --release -- chat [--checkpoint dir] [--cpu | --gpu | --software-vulkan] [--temp F] [--top-k N] [--max-tokens N]\n\
+           cargo run --release -- debug-check [--cpu | --gpu] [--checkpoint dir] [--chat-data path.txt | --data path.txt]\n"
     );
 }

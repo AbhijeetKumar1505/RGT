@@ -9,7 +9,7 @@
 | Milestone | Status | Decision at the end |
 | --- | --- | --- |
 | M0 · Short-answer baseline | Complete | Which result can we reproduce today? |
-| M1 · Inference and evaluation | **Next** | Can we trust GPU predictions and the reported loss? |
+| M1 · Inference and evaluation | **GPU checks paused** | Can we trust GPU predictions and the reported loss? |
 | M2 · Resumable training | Planned | Can a long run survive interruption? |
 | M3 · Story pretraining | Planned | Can the small model write a new continuation? |
 | M4 · Conversation and Rust | Planned | Does fine-tuning improve answers without losing fluency? |
@@ -44,12 +44,17 @@ Keep the existing `chat-v1` directory as a reference. Choose a fresh `--out` dir
 
 ## M1 · Inference and evaluation
 
-**First task** — Find the earliest point where CPU and WGPU predictions diverge on `who are you`. It is easier to compare the first prediction than two sentences that already contain different tokens.
+**14 December 2026** — The first observed differences on `who are you` were in attention key and value projections. With one WGPU task per submission, a preliminary replay matched all 30 CPU replies and scored 24/30 against the references. The original WGPU score was 2/30. See the [experiment notes](RESEARCH.md#replay-the-baseline).
 
-- [ ] Run the [30-prompt replay](RESEARCH.md#replay-the-baseline) on both backends using the same checkpoint. Save each prompt, reference and reply.
-- [ ] Extend `debug-check` to accept the checkpoint and dataset. Today it always reads `checkpoints/` and the built-in examples. Add a fixed input with a shared prefix and two different suffixes to test causal masking.
-- [ ] Compare token IDs, positions, embeddings, each transformer block and final logits. Test the same prompt alone and in a batch, then repeat after saving and reloading.
-- [ ] Report validation loss as summed negative log-likelihood divided by the number of scored tokens. Add perplexity and the token count.
+GPU diagnostics coincided with unexpected shutdowns. The cause remains unresolved. CPU is now the default. Keep GPU work paused on the affected laptop pending a stability check.
+
+- [x] Replay the frozen 30 prompts once on both backends and save replies.
+- [x] Extend [debug-check](../src/debug.rs) to accept a checkpoint and dataset and test causal masking with two different suffixes.
+- [x] Report token-weighted validation loss, perplexity and the number of scored targets. Cover unequal batch lengths in a unit test.
+- [x] Disable GPU autotuning and [check the resolved dependency features](RESEARCH.md#first-token-memory-use) without starting a GPU workload.
+- [ ] On stable hardware, compare first-token memory use with the previous observations. Record process private bytes and dedicated GPU memory separately.
+- [ ] Complete the GPU comparison of IDs, positions, embeddings, each block and logits, including single, batched and reloaded predictions.
+- [ ] Verify three independent starts per backend with the final binary using the [replay script](../scripts/check-inference.ps1).
 
 **Done when** three cold starts give the same greedy output per backend, the backends agree on all 30 replies, and CPU exact match stays at least 24/30 for the frozen weights. Record the largest logit difference and the first differing layer for any failure. Verify token-weighted loss against a hand-calculated example with different reply lengths. Keep CPU as the reference until these checks pass.
 

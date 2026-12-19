@@ -57,13 +57,16 @@ impl Default for TrainOptions {
 /// Initialize Burn's WGPU device and print the selected GPU adapter details.
 pub fn init_gpu_device(autodiff: bool) -> (Device, String) {
     let (device, setup) = Device::wgpu_options()
+        // On RX 6500M/Vulkan, batching dispatches corrupts the key/value
+        // projections. Keep each dispatch separate, including during validation.
+        .tasks_max(1)
         .init_with_setup()
         .expect("Failed to initialize WGPU GPU device");
 
     let info = setup.adapter.get_info();
     let gpu_desc = format!(
-        "{} ({:?}, {:?})",
-        info.name, info.device_type, info.backend
+        "{} ({:?}, {:?}, {} {})",
+        info.name, info.device_type, info.backend, info.driver, info.driver_info
     );
 
     let device = if autodiff {
@@ -157,7 +160,7 @@ pub fn run_training(opts: TrainOptions) {
         .save(out_dir.join("tokenizer.txt"))
         .expect("Failed to save tokenizer.txt");
 
-    let mut best_val_loss = f32::INFINITY;
+    let mut best_val_loss = f64::INFINITY;
     let train_start = Instant::now();
 
     println!("\nStarting GPU training for {} epochs ({total_steps} steps)...", opts.epochs);
@@ -166,11 +169,11 @@ pub fn run_training(opts: TrainOptions) {
         let ep_start = Instant::now();
         indices.shuffle(&mut rng);
 
-        let mut train_loss_sum = 0.0f32;
-        let mut train_batches = 0usize;
+        let mut train_loss = LossStats::default();
 
         for chunk in indices.chunks(opts.batch_size) {
-            let (inputs, targets) = make_batch(&dataset.train, chunk, opts.max_seq_len, &device);
+            let (inputs, targets, tokens) =
+                make_batch(&dataset.train, chunk, opts.max_seq_len, &device);
             let [b, t] = inputs.dims();
 
             let logits = model.forward(inputs);
@@ -189,22 +192,12 @@ pub fn run_training(opts: TrainOptions) {
             let current_lr = scheduler.step();
             model = optimizer.step(current_lr, model, grads);
 
-            train_loss_sum += loss_val;
-            train_batches += 1;
+            train_loss.add_batch(loss_val, tokens);
         }
 
-        let avg_train_loss = train_loss_sum / train_batches.max(1) as f32;
-
         if epoch == 1 || epoch % 10 == 0 || epoch == opts.epochs {
-            let val_loss = eval_loss(
-                &model,
-                &dataset.val,
-                opts.batch_size,
-                opts.max_seq_len,
-                actual_vocab,
-                &loss_fn,
-                &device,
-            );
+            let val = eval_loss(&model, &dataset.val, opts.batch_size, &device);
+            let val_loss = val.mean();
 
             let ep_ms = ep_start.elapsed().as_millis();
             let marker = if val_loss < best_val_loss {
@@ -216,8 +209,8 @@ pub fn run_training(opts: TrainOptions) {
             };
 
             println!(
-                "Epoch {epoch:>3}/{} | train_loss: {avg_train_loss:.4} | val_loss: {val_loss:.4} | {ep_ms}ms{marker}",
-                opts.epochs
+                "Epoch {epoch:>3}/{} | train_loss: {:.4} | val_loss: {val_loss:.4} | val_ppl: {:.3} | val_tokens: {} | {ep_ms}ms{marker}",
+                opts.epochs, train_loss.mean(), val.perplexity(), val.tokens
             );
 
             if epoch % 30 == 0 || epoch == opts.epochs {
@@ -228,26 +221,10 @@ pub fn run_training(opts: TrainOptions) {
     }
 
     // Always save the final converged model as model.mpk for chat/inference.
-    let pre_save_train_eval = eval_loss(
-        &model,
-        &dataset.train,
-        opts.batch_size,
-        opts.max_seq_len,
-        actual_vocab,
-        &loss_fn,
-        &device,
-    );
+    let pre_save_train_eval = eval_loss(&model, &dataset.train, opts.batch_size, &device).mean();
     save_weights(&model, out_dir);
     let (reloaded, _, _) = load_checkpoint(out_dir, &device);
-    let post_load_train_eval = eval_loss(
-        &reloaded,
-        &dataset.train,
-        opts.batch_size,
-        opts.max_seq_len,
-        actual_vocab,
-        &loss_fn,
-        &device,
-    );
+    let post_load_train_eval = eval_loss(&reloaded, &dataset.train, opts.batch_size, &device).mean();
     println!(
         "Diagnostics: train_eval(pre-save) = {pre_save_train_eval:.4}, train_eval(post-load) = {post_load_train_eval:.4}"
     );
@@ -301,40 +278,60 @@ pub fn quick_reply(
     tokenizer.decode(&out_ids, false).trim().to_string()
 }
 
-fn eval_loss(
+#[derive(Default)]
+pub struct LossStats {
+    total_nll: f64,
+    pub tokens: usize,
+}
+
+impl LossStats {
+    fn add_batch(&mut self, mean_loss: f32, tokens: usize) {
+        // Burn averages over non-padding targets. Undo that reduction before combining batches.
+        self.total_nll += f64::from(mean_loss) * tokens as f64;
+        self.tokens += tokens;
+    }
+
+    pub fn mean(&self) -> f64 {
+        self.total_nll / self.tokens as f64
+    }
+
+    pub fn perplexity(&self) -> f64 {
+        self.mean().exp()
+    }
+}
+
+pub fn eval_loss(
     model: &ChatTransformer,
     val_data: &[(Vec<i32>, Vec<i32>)],
     batch_size: usize,
-    max_seq_len: usize,
-    vocab_size: usize,
-    loss_fn: &burn::nn::loss::CrossEntropyLoss,
     device: &Device,
-) -> f32 {
-    if val_data.is_empty() {
-        return 0.0;
-    }
+) -> LossStats {
+    let loss_fn = CrossEntropyLossConfig::new()
+        .with_pad_tokens(Some(vec![PAD_ID as usize]))
+        .init(device);
     let valid_model = model.valid();
     let indices: Vec<usize> = (0..val_data.len()).collect();
-    let mut sum = 0.0f32;
-    let mut count = 0usize;
+    let mut stats = LossStats::default();
 
     for chunk in indices.chunks(batch_size) {
-        let (inputs, targets) = make_batch(val_data, chunk, max_seq_len, device);
+        let (inputs, targets, tokens) = make_batch(val_data, chunk, model.max_seq_len, device);
+        if tokens == 0 {
+            continue;
+        }
         let [b, t] = inputs.dims();
         let logits = valid_model.forward(inputs);
         let loss = loss_fn.forward(
-            logits.reshape([b * t, vocab_size]),
+            logits.reshape([b * t, model.vocab_size]),
             targets.reshape([b * t]),
         );
         let val = loss
             .into_data()
             .try_to_vec::<f32>()
             .expect("Failed to read val loss")[0];
-        sum += val;
-        count += 1;
+        stats.add_batch(val, tokens);
     }
 
-    sum / count.max(1) as f32
+    stats
 }
 
 fn make_batch(
@@ -342,7 +339,7 @@ fn make_batch(
     indices: &[usize],
     seq_len: usize,
     device: &Device,
-) -> (Tensor<2, Int>, Tensor<2, Int>) {
+) -> (Tensor<2, Int>, Tensor<2, Int>, usize) {
     let b = indices.len();
     let mut xs = Vec::with_capacity(b * seq_len);
     let mut ys = Vec::with_capacity(b * seq_len);
@@ -351,7 +348,30 @@ fn make_batch(
         ys.extend_from_slice(&data[idx].1);
     }
     let shape = Shape::new([b, seq_len]);
+    let tokens = ys.iter().filter(|&&id| id != PAD_ID as i32).count();
     let x_tensor = Tensor::<2, Int>::from_data(TensorData::new(xs, shape.clone()), device);
     let y_tensor = Tensor::<2, Int>::from_data(TensorData::new(ys, shape), device);
-    (x_tensor, y_tensor)
+    (x_tensor, y_tensor, tokens)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loss_weights_each_scored_token_equally() {
+        let device = Device::flex();
+        let examples = vec![
+            (vec![1; 8], vec![0, 0, 3, 2, 0, 0, 0, 0]),
+            (vec![1; 8], vec![2; 8]),
+        ];
+        let (_, _, short) = make_batch(&examples, &[0], 8, &device);
+        let (_, _, long) = make_batch(&examples, &[1], 8, &device);
+        let mut stats = LossStats::default();
+        stats.add_batch(1.0, short);
+        stats.add_batch(3.0, long);
+        assert_eq!(stats.tokens, 10);
+        assert_eq!(stats.mean(), 2.6);
+        assert_eq!(stats.perplexity(), 2.6_f64.exp());
+    }
 }

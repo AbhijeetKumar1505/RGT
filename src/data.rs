@@ -200,20 +200,27 @@ impl ChatDataset {
             dialogues.len() >= 2,
             "--chat-data needs at least two dialogues"
         );
-        let is_validation = |i: usize| {
-            if dialogues.len() < 10 {
-                i + 1 == dialogues.len()
-            } else {
-                i % 10 == 9
-            }
-        };
         let words: Vec<_> = dialogues
             .iter()
             .enumerate()
-            .filter(|(i, _)| !is_validation(*i))
+            .filter(|(i, _)| !Self::is_validation(*i, dialogues.len()))
             .flat_map(|(_, dialogue)| dialogue.split_inclusive(char::is_whitespace))
             .collect();
         let tokenizer = BpeTokenizer::train(&words.join("\n"), vocab_size);
+        let dataset = Self::chat_with_tokenizer(dialogues, &tokenizer, max_seq_len);
+        (tokenizer, dataset)
+    }
+
+    fn is_validation(index: usize, count: usize) -> bool {
+        index % 10 == 9 || (count < 10 && count > 1 && index + 1 == count)
+    }
+
+    /// Evaluate with the checkpoint's vocabulary and the original chat loss mask.
+    pub fn chat_with_tokenizer(
+        dialogues: &[String],
+        tokenizer: &BpeTokenizer,
+        max_seq_len: usize,
+    ) -> Self {
         let mut train = Vec::new();
         let mut val = Vec::new();
         for (i, dialogue) in dialogues.iter().enumerate() {
@@ -237,13 +244,13 @@ impl ChatDataset {
                     y[j] = ids[j + 1] as i32;
                 }
             }
-            if is_validation(i) {
+            if Self::is_validation(i, dialogues.len()) {
                 val.push((x, y));
             } else {
                 train.push((x, y));
             }
         }
-        (tokenizer, Self { train, val })
+        Self { train, val }
     }
 
     pub fn build(dialogues: &[String], tokenizer: &BpeTokenizer, max_seq_len: usize) -> Self {
@@ -272,16 +279,12 @@ impl ChatDataset {
         // Deterministic 90/10 split so validation loss stays comparable across runs.
         let mut train = Vec::new();
         let mut val = Vec::new();
+        let count = pairs.len();
         for (i, item) in pairs.into_iter().enumerate() {
-            if i % 10 == 9 {
+            if Self::is_validation(i, count) {
                 val.push(item);
             } else {
                 train.push(item);
-            }
-        }
-        if val.is_empty() && train.len() > 1 {
-            if let Some(last) = train.pop() {
-                val.push(last);
             }
         }
 

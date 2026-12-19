@@ -5,7 +5,7 @@ use burn::nn::{
     Linear, LinearConfig,
     activation::ActivationConfig,
     attention::generate_autoregressive_mask,
-    transformer::{TransformerEncoder, TransformerEncoderConfig, TransformerEncoderInput},
+    transformer::{TransformerEncoder, TransformerEncoderConfig},
 };
 use burn::tensor::{Device, Int, Tensor, TensorData, Shape};
 use rand::Rng;
@@ -86,23 +86,41 @@ pub struct ChatTransformer {
 impl ChatTransformer {
     /// Forward pass returning logits of shape `[batch_size, seq_len, vocab_size]`.
     pub fn forward(&self, input_ids: Tensor<2, Int>) -> Tensor<3> {
+        self.forward_observed(input_ids, |_, _| {})
+    }
+
+    /// Use the same forward path for diagnostics and generation. The no-op
+    /// observer in normal use never reads activations back from the GPU.
+    pub fn forward_observed(
+        &self,
+        input_ids: Tensor<2, Int>,
+        mut observe: impl FnMut(&str, &Tensor<3>),
+    ) -> Tensor<3> {
         let [batch_size, seq_len] = input_ids.dims();
         let device = input_ids.device();
 
-        let pos_ids = Tensor::<1, Int>::arange(0..seq_len as i64, &device)
-            .unsqueeze::<2>()
-            .expand([batch_size, seq_len]);
-
+        let pos_ids = Self::position_ids(&input_ids);
         let tok = self.token_emb.forward(input_ids);
         let pos = self.pos_emb.forward(pos_ids);
-        let x = self.emb_drop.forward(tok + pos);
+        observe("token embeddings", &tok);
+        observe("position embeddings", &pos);
+        let mut x = self.emb_drop.forward(tok + pos);
 
         let mask = generate_autoregressive_mask(batch_size, seq_len, &device);
-        let x = self
-            .encoder
-            .forward(TransformerEncoderInput::new(x).mask_attn(mask));
+        for layer in &self.encoder.layers {
+            x = layer.forward(x, None, Some(mask.clone()));
+            observe("transformer block", &x);
+        }
         let x = self.ln_f.forward(x);
+        observe("final norm", &x);
         self.lm_head.forward(x)
+    }
+
+    pub fn position_ids(input: &Tensor<2, Int>) -> Tensor<2, Int> {
+        let [batch_size, seq_len] = input.dims();
+        Tensor::<1, Int>::arange(0..seq_len as i64, &input.device())
+            .unsqueeze::<2>()
+            .expand([batch_size, seq_len])
     }
 
     /// Autoregressively generate new tokens until `eos_id` or `max_new_tokens`.
